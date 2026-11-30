@@ -57,11 +57,13 @@ Options: `intervalMs` (500), `windowMs` (3000, must match training), `minEvents`
 - **`threshold` is 0.704,** calibrated on validation users only.
 - **`signals` are sticky provenance tells,** counted from the moment the detector starts:
   - `teleportClick`: a scripted move, press and release;
+  - `hopClick`: a press released under 5 ms later, where the last move before the press was a single jump of 150 px or more (computer-use agents);
   - `pressure0`: a mouse press with pressure 0, which CDP sends by default;
   - `keylessInsert`: text inserted with no key press.
 - **Any signal sets `isBot`.** `reasons` lists `'motion'` and/or the signals that fired. Pass `useSignals: false` to rely on motion alone.
 - **The signals carry real-human false-positive risk:**
   - `teleportClick` is checked on human datasets: 0.21% of BOUN segments and 0 elsewhere.
+  - `hopClick` is checked on human datasets: 0.50% of BOUN segments and 0.21% of AdSERP segments, pooled 0.196% (5 of 2,547 ten-second segments).
   - `pressure0` and `keylessInsert` can't be checked on our human datasets. They never fired on 160 real-OS-input sessions (Chrome/Linux), but other browsers, pens, IMEs and dictation are unverified.
 - See `tune/r3/RESULTS.md`.
 
@@ -85,6 +87,21 @@ npm run demo:bot                 # Playwright drives the built demo: a replayed 
 2. **Features** (`src/features.ts`, 38 per window). These include speed, acceleration and jerk; straightness and maximum lateral deviation of each movement segment; where the speed peaks and how much it slows at the end; turn-angle mean, entropy and the share of zero turns; step regularity; event timestamp regularity (interval CV, mode share, sub-4 ms bursts); pause share; click offset from the target centre; press duration and its CV; movement just before a press; clicks without a press; inter-key interval and hold time with their CVs; input with no keypress; wheel delta and timing regularity; scroll with no input; the untrusted-event share; and event rate.
 3. **Model** (`src/model.ts`, `src/weights.ts`). It's a 38 → 32 → 16 → 1 ReLU MLP with 80% of its weights pruned (398 non-zero) and per-row int8 weights stored as base64. One unit was written by hand rather than trained ([WSP.md](WSP.md)). Two features (`click_offset`, `wheel_dy_cv`) are switched off (`off` in the spec) because no real-human dataset records target rectangles or wheel deltas. The runtime is about 50 lines of TypeScript.
 4. **Smoothing.** An EMA over window log-odds, so a single odd window does not flip the verdict.
+
+## Computer-use agent detection
+
+The shipped model and rules now include an additional signal for computer-use agents (screenshot-driven automation that uses `xdotool`, `pyautogui` or similar tools to send simulated mouse and keyboard input directly to the display server):
+
+- **Rule F6 (hop-click):** fires when a mouse press is released under 5 ms later and the last cursor move before the press was a single jump of 150 px or more from the previous move, with no path in between. This pattern is characteristic of agents that issue a `mousemove X Y` command followed immediately by a `click` command, rather than following a continuous trajectory.
+  
+On **48 held-out real agent sessions** (Grok Bot running form filling, navigation, reading and search tasks):
+
+- Shipped model weights alone: **17/48 detected (35.4%, 95% Wilson CI 23.4 to 49.6%)**
+- Shipped weights + F1 + F6: **48/48 detected (100%, CI 92.6 to 100%)**, all at the first click
+
+**Human test false positive rate is unchanged:** worst per-dataset session FPR remains 0.5435% (KeyRecs), pooled 0.196% over 2,547 ten-second segments. On simulated agents (scripted move-pause-click with `xdotool`), F6 raises detection from 4/8 to 8/8.
+
+The 10-tool benchmark reported elsewhere was not re-recorded for this change. The F6 rule can only add detections and never removes existing ones. Full evaluation: [`tune/agent/out-full/REPORT.md`](tune/agent/out-full/REPORT.md).
 
 ## Data
 

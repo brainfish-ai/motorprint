@@ -19,22 +19,40 @@ def load(path=None, meta=False):
     off = d.get('off', [])
     if off: X[:, off] = 0.0  # features no human dataset can provide are trained "off"
     if meta:
-        return d['names'], X, y, style, sid, dict(off=off, user=np.array(d.get('user', d['sid'])), dataset=np.array(d.get('dataset', d['style'])), humans=d.get('humans', 'synthetic'))
+        fixed = np.array(d['split']) if 'split' in d else np.array([''] * len(sid))
+        return d['names'], X, y, style, sid, dict(off=off, user=np.array(d.get('user', d['sid'])), dataset=np.array(d.get('dataset', d['style'])), humans=d.get('humans', 'synthetic'), split=fixed)
     return d['names'], X, y, style, sid
 
 
-def split(style, sid, seed=0, group=None):
-    """Group-level split: whole users for real datasets, whole sessions otherwise. Held-out bot styles never touch train/val."""
+def frozen_humans(path=ROOT / 'bench' / 'human_split.json'):
+    """The shipped model's leave-users-out human split (bench/human_split.py), as {user: 'train'|'val'|'test'}."""
+    p = Path(path)
+    if not p.exists(): return {}
+    d = json.loads(p.read_text())
+    return {u: k for k in ('train', 'val', 'test') for u in d.get(k, [])}
+
+
+def split(style, sid, seed=0, group=None, fixed=None, frozen=None):
+    """Group-level split: whole users for real datasets, whole sessions otherwise. Held-out bot styles never touch train/val.
+    fixed:  optional per-row 'train'|'val'|'test' (e.g. agent sessions from motorprint-agent-kit/to-train.mjs, split by
+            batch); those rows keep that split and take no part in the random draw.
+    frozen: optional {group: split} (frozen_humans()) so human users keep the shipped split even when the bot set
+            changes. Without fixed/frozen the behaviour is exactly the original random 70/15/15 draw."""
     rng = np.random.default_rng(seed)
     g = group if group is not None else sid
-    uniq = sorted(set(g.tolist()))
+    fx = np.array([''] * len(g), dtype=object) if fixed is None else np.asarray(fixed, dtype=object).copy()
+    if frozen:
+        for i, gi in enumerate(g):
+            if not fx[i] and gi in frozen: fx[i] = frozen[gi]
+    has = np.isin(fx, ['train', 'val', 'test'])
+    uniq = sorted(set(g[~has].tolist()))
     r = {s: rng.random() for s in uniq}
-    u = np.array([r[s] for s in g])
-    held = np.isin(style, HELDOUT_STYLES)
+    u = np.array([r.get(s, -1.0) for s in g])
+    held = np.isin(style, HELDOUT_STYLES) & ~has
     other = ~held & ~np.char.startswith(style.astype(str), 'replay')  # real_* sessions join train/val/test
-    tr = other & (u < 0.70)
-    va = other & (u >= 0.70) & (u < 0.85)
-    te = other & (u >= 0.85)
+    tr = other & np.where(has, fx == 'train', (u >= 0) & (u < 0.70))
+    va = other & np.where(has, fx == 'val', (u >= 0.70) & (u < 0.85))
+    te = other & np.where(has, fx == 'test', u >= 0.85)
     return tr, va, te, held
 
 
