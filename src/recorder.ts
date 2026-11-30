@@ -1,5 +1,7 @@
 import type { Ev } from './types';
 
+/** min single-move jump (CSS px) for the hopClick signal */
+export const HOP_PX = 150;
 const TARGET_SEL = 'button,a,input,textarea,select,label,summary,[role="button"],[role="link"],[data-hl-target]';
 
 export interface RecorderOptions {
@@ -18,6 +20,9 @@ export interface Signals {
   pressure0: number;
   /** beforeinput 'insertText' with no keydown in the previous 100 ms (CDP Input.insertText / fill) */
   keylessInsert: number;
+  /** mouseup < 5 ms after mousedown, and the last mousemove before the press was a single jump >= 150 px from the
+   *  move before it (no path in between): a screenshot-driven agent's `mousemove X Y` + `click` (xdotool / XTest) */
+  hopClick: number;
 }
 
 export interface Recorder {
@@ -34,7 +39,7 @@ export function createRecorder(opts: RecorderOptions = {}): Recorder {
   const doc = opts.root ?? document;
   const win = doc.defaultView ?? window;
   const events: Ev[] = [];
-  const signals: Signals = { teleportClick: 0, pressure0: 0, keylessInsert: 0 };
+  const signals: Signals = { teleportClick: 0, pressure0: 0, keylessInsert: 0, hopClick: 0 };
   let lastScrollY = 0, lastKd = -1e9;
 
   const push = (e: Ev) => {
@@ -65,6 +70,14 @@ export function createRecorder(opts: RecorderOptions = {}): Recorder {
     if (d && e.timeStamp - d.t < 5) {
       for (const v of events) if (v.k === 'm' && v.t <= d.t && v.t >= d.t - 1000) { n++; lastM = v.t; }
       if (n === 1 && d.t - lastM <= 30) signals.teleportClick++;
+      // hop click: the last two moves before the press are >= 150 px apart (one jump, no path)
+      let m1: Ev | undefined, m0: Ev | undefined;
+      for (let i = events.length - 1; i >= 0; i--) {
+        const v = events[i];
+        if (v.k !== 'm' || v.t > d.t) continue;
+        if (!m1) m1 = v; else { m0 = v; break; }
+      }
+      if (m1 && m0 && Math.hypot(m1.x! - m0.x!, m1.y! - m0.y!) >= HOP_PX) signals.hopClick++;
     }
     push({ k: 'u', t: e.timeStamp, x: e.clientX, y: e.clientY, tr: tr(e), ...rect(e) });
   };
@@ -98,6 +111,6 @@ export function createRecorder(opts: RecorderOptions = {}): Recorder {
       for (const [n, h] of L) doc.removeEventListener(n, h as EventListener, o);
       win.removeEventListener('scroll', onScroll, o);
     },
-    clear() { events.length = 0; signals.teleportClick = signals.pressure0 = signals.keylessInsert = 0; },
+    clear() { events.length = 0; signals.teleportClick = signals.pressure0 = signals.keylessInsert = signals.hopClick = 0; },
   };
 }

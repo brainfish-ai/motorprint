@@ -1,12 +1,12 @@
 // Slide a window over every session and write the feature matrix.
-// Usage: npx tsx train/featurize.ts [--humans real|synthetic|both] [--window 3000] [--step 750] [--out data/features.json]
+// Usage: npx tsx train/featurize.ts [--humans real|synthetic|both] [--window 3000] [--step 750] [--out data/features.json] [--extra dir1,dir2]
 //   real      = converted open datasets in data/external/sessions + data/sessions-real (default)
 //   synthetic = data/sessions/human (motor-control simulator)
 // Bots (data/sessions/bot) and the replay-attack set (data/sessions/replay) are always included.
 // Click target rects are stripped from every session because no public human dataset records them;
 // click_offset and wheel_dy_cv are therefore trained "off" (see OFF below and ModelSpec.off).
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { extractFeatures, FEATURE_NAMES, windowAt } from '../src/features';
 import type { Ev } from '../src/types';
 
@@ -20,11 +20,13 @@ const root = join(import.meta.dirname, '..', 'data');
 const dirs = ['sessions/bot', 'sessions/replay'];
 if (HUMANS !== 'real') dirs.push('sessions/human');
 if (HUMANS !== 'synthetic') dirs.push('external/sessions', 'sessions-real');
+// --extra a,b: more session dirs (absolute, or relative to data/), e.g. converted agent sessions from to-train.mjs
+for (const d of arg('extra', '').split(',').filter(Boolean)) dirs.push(d);
 
-interface S { label: string; style: string; headed?: boolean; events: Ev[]; id: string; user: string; dataset: string }
+interface S { label: string; style: string; headed?: boolean; events: Ev[]; id: string; user: string; dataset: string; split?: string }
 const sessions: S[] = [];
 for (const d of dirs) {
-  const p = join(root, d);
+  const p = resolve(root, d);
   if (!existsSync(p)) continue;
   for (const f of readdirSync(p).sort()) {
     if (!f.endsWith('.json') && !f.endsWith('.jsonl')) continue;
@@ -39,7 +41,7 @@ for (const d of dirs) {
   }
 }
 const strip = (e: Ev): Ev => { if (e.cx === undefined) return e; const { cx, cy, w, h, ...r } = e; return r; };
-const X: number[][] = [], y: number[] = [], style: string[] = [], sid: string[] = [], user: string[] = [], dataset: string[] = [], headed: number[] = [];
+const X: number[][] = [], y: number[] = [], style: string[] = [], sid: string[] = [], user: string[] = [], dataset: string[] = [], headed: number[] = [], fixed: string[] = [];
 for (const s of sessions) {
   const ev = s.events.map(strip).sort((a, b) => a.t - b.t);
   if (!ev.length) continue;
@@ -49,11 +51,11 @@ for (const s of sessions) {
     if (w.length < MIN_EV) continue;
     X.push(extractFeatures(w, WIN).map((v) => Math.round(v * 1e5) / 1e5));
     y.push(s.label === 'bot' ? 1 : 0);
-    style.push(s.style); sid.push(s.id); user.push(s.user); dataset.push(s.dataset); headed.push(s.headed ? 1 : 0);
+    style.push(s.style); sid.push(s.id); user.push(s.user); dataset.push(s.dataset); headed.push(s.headed ? 1 : 0); fixed.push(s.split ?? '');
   }
 }
 const off = OFF.map((n) => (FEATURE_NAMES as readonly string[]).indexOf(n));
-writeFileSync(join(import.meta.dirname, '..', OUT), JSON.stringify({ names: FEATURE_NAMES, window: WIN, step: STEP, humans: HUMANS, off, X, y, style, sid, user, dataset, headed }));
+writeFileSync(join(import.meta.dirname, '..', OUT), JSON.stringify({ names: FEATURE_NAMES, window: WIN, step: STEP, humans: HUMANS, off, X, y, style, sid, user, dataset, headed, split: fixed }));
 const by: Record<string, number> = {};
 style.forEach((s) => (by[s] = (by[s] ?? 0) + 1));
 console.log(`[${HUMANS}] ${sessions.length} sessions -> ${X.length} windows`, by);

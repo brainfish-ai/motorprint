@@ -30,6 +30,22 @@ def f1(ev, W=1000, near=30, inst=5):
     return 0
 
 
+def f6_hop(ev, inst=5, hop=150):
+    """Plan step 4 'hop click' (named F6 here because F4/F5 are taken below): a press released < inst ms later whose
+    last preceding mousemove is a single jump >= hop px from the move before it. Mirrors Signals.hopClick."""
+    ev = sorted((e for e in ev if isinstance(e.get('t'), (int, float))), key=lambda e: e['t'])
+    ms = [e for e in ev if e['k'] == 'm']; mt = [e['t'] for e in ms]; ups = [e['t'] for e in ev if e['k'] == 'u']
+    for e in ev:
+        if e['k'] != 'd': continue
+        k = bisect.bisect_left(ups, e['t'])
+        if not (k < len(ups) and ups[k] - e['t'] < inst): continue
+        i = bisect.bisect_right(mt, e['t'])
+        if i >= 2:
+            a, b = ms[i - 2], ms[i - 1]
+            if ((b['x'] - a['x']) ** 2 + (b['y'] - a['y']) ** 2) ** 0.5 >= hop: return 1
+    return 0
+
+
 def probe_rules(P):
     o = {}
     o['F2'] = int(any(p['k'] == 'pointerdown' and p.get('pt') == 'mouse' and p.get('pr') == 0 for p in P))
@@ -45,9 +61,9 @@ def probe_rules(P):
 if __name__ == '__main__':
     out = {'bots1': {}, 'bots2': {}, 'humans': {}}
     for f in glob.glob(str(ROOT / 'bench' / 'data' / 'raw' / '*' / '*.json')):
-        s = json.load(open(f)); out['bots1'][s['sid']] = {'F1': f1(s['events'])}
+        s = json.load(open(f)); out['bots1'][s['sid']] = {'F1': f1(s['events']), 'F6': f6_hop(s['events'])}
     for f in glob.glob(str(ROOT / 'bench' / 'data' / 'raw2' / '*' / '*.json')):
-        s = json.load(open(f)); out['bots2'][s['sid']] = {'F1': f1(s['events']), **probe_rules(s.get('probe', []))}
+        s = json.load(open(f)); out['bots2'][s['sid']] = {'F1': f1(s['events']), 'F6': f6_hop(s['events']), **probe_rules(s.get('probe', []))}
     split = json.loads((ROOT / 'bench' / 'human_split.json').read_text())
     for ds in split['datasets']:
         for line in open(ROOT / 'data' / 'external' / 'sessions' / f'{ds}.jsonl'):
@@ -57,7 +73,7 @@ if __name__ == '__main__':
             t0 = ev[0]['t']; k = 0
             while t0 + k * 10000 <= ev[-1]['t']:
                 seg = [e for e in ev if t0 + k * 10000 <= e['t'] < t0 + (k + 1) * 10000]
-                if len(seg) >= 4: out['humans'][f"{s['sid']}@{k}"] = {'F1': f1(seg)}
+                if len(seg) >= 4: out['humans'][f"{s['sid']}@{k}"] = {'F1': f1(seg), 'F6': f6_hop(seg)}
                 k += 1
     (Path(__file__).parent / 'flags.json').write_text(json.dumps(out))
     print({k: len(v) for k, v in out.items()})
