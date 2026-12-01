@@ -157,13 +157,16 @@ function render(s: BotScore) {
   ($('arc') as unknown as SVGPathElement).style.strokeDashoffset = String(251.3 * (1 - s.score));
   $('needle').style.transform = `rotate(${-90 + 180 * s.score}deg)`;
   const v = $('verdict');
-  const cls = s.windows < 3 ? 'unsure' : s.score >= 0.7 ? 'bot' : s.score <= 0.3 ? 'human' : 'unsure';
+  const cls = s.windows < 3 ? 'unsure' : s.isBot ? 'bot' : s.score <= 0.3 ? 'human' : 'unsure';
   tone = cls; root.dataset.tone = cls;
   v.className = `verdict ${cls}`;
   v.textContent = cls === 'bot' ? 'looks automated' : cls === 'human' ? 'looks human' : s.windows < 3 ? 'gathering signal' : 'uncertain';
   $('windows').textContent = `${s.windows} windows`;
   $('raw').textContent = `raw ${s.raw.toFixed(2)}`;
   $('inf').textContent = `${(s.inferenceMs * 1000).toFixed(0)} µs`;
+  const ruleNames: Record<keyof typeof s.signals, string> = { teleportClick: 'teleport-click (F1)', pressure0: 'pressure-0 (F2)', keylessInsert: 'keyless-insert (F3)', hopClick: 'hop-click (F6)' };
+  const fired = (Object.keys(s.signals) as (keyof typeof s.signals)[]).filter((k) => s.signals[k] > 0).map((k) => ruleNames[k]);
+  $('rules').textContent = `rules: ${fired.length > 0 ? fired.join(', ') : 'none'}`;
   FEATURE_NAMES.forEach((n, i) => {
     const val = s.features[n];
     rows[i].cells[1].textContent = val.toFixed(2);
