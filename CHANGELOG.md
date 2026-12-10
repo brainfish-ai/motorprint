@@ -5,7 +5,7 @@ All notable changes to @brainfish-ai/motorprint will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.1] - 2024-12-10
+## [0.1.1] - 2026-12-10
 
 ### Added
 - **F6 (hop-click) signal** for computer-use agent detection: fires when a mouse press is released under 5 ms later and the last cursor move before the press was a single jump of 150 px or more. This pattern is characteristic of agents that issue a `mousemove X Y` command followed immediately by a `click` command.
@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Any signal continues to set `isBot` to true
 - Full evaluation details available in `tune/agent/out-full/REPORT.md`
 
-## [0.1.0] - 2024-11-26
+## [0.1.0] - 2026-11-26
 
 Initial release of @brainfish-ai/motorprint.
 
@@ -43,4 +43,4 @@ Initial release of @brainfish-ai/motorprint.
 - Threshold calibrated at 0.704 on validation users only
 
 [0.1.1]: https://github.com/brainfish-ai/motorprint/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/brainfish-ai/motorprint/releases/tag/v0.1.0
+[0.1.0]: https://www.npmjs.com/package/@brainfish-ai/motorprint/v/0.1.0
