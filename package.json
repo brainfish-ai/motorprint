@@ -1,11 +1,11 @@
 {
   "name": "@brainfish-ai/motorprint",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tiny on-device bot vs human detector for the browser. Reads pointer, click, scroll and typing dynamics. No server, no LLM.",
   "license": "(MIT AND AGPL-3.0-only)",
   "repository": {
     "type": "git",
-    "url": "https://github.com/brainfish-ai/motorprint.git"
+    "url": "https://github.com/brainfish-ai/motorprint"
   },
   "homepage": "https://github.com/brainfish-ai/motorprint#readme",
   "type": "module",
